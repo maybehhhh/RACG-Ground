@@ -20,7 +20,7 @@ The released `RACG-Ground.cpp` contains the RACG-Ground segmentation pipeline an
 
 After the initial point-wise classification, a fast local-plane fitting step uses low points from neighbouring XY grid cells to fit local ground planes. Point-to-plane residuals are combined with the radial ground-height estimate to refine the labels.
 
-This local-plane fitting step is an engineering enhancement in the released C++ implementation; it is **not part of the method described in the RA-L paper**.
+This local-plane fitting step is an engineering enhancement in the released C++ implementation; it is not part of the method described in the RA-L paper.
 
 ## Visual results
 
