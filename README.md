@@ -22,8 +22,6 @@ After the initial point-wise classification, a fast local-plane fitting step use
 
 This local-plane fitting step is an engineering enhancement in the released C++ implementation; it is **not part of the method described in the RA-L paper**.
 
-The published paper metrics above should not be interpreted as a separate benchmark of this extended implementation.
-
 ## Visual results
 
 The figures show representative frame-level comparisons of ground truth, RACG-Ground predictions, and classification errors. Precision, recall, and F1 values in the captions are for the displayed frames.
