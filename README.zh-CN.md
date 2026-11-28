@@ -62,6 +62,8 @@ RACG-Ground 是基于几何的激光雷达地面分割实现，结合自适应�
 
 KITTI GIF 已针对 README 展示进行压缩，分辨率为 640 × 360，帧率为 6 fps。nuScenes 视频叠加显示的指标和吞吐率是演示过程中显示的运行数值，不等同于后文完整序列统计表中的聚合指标。图片和数据集的署名及使用条件见 [MEDIA_NOTICE.md](MEDIA_NOTICE.md)。
 
+[打开或下载完整 KITTI 演示视频（MP4）](assets/videos/KITTI_demo.mp4)
+
 ## 编译
 
 需要支持 C++17 的编译器、CMake 3.16 或更新版本、PCL `common`、Eigen3 和 OpenMP。开发环境已使用 g++ 13.3、PCL 1.14.0、Eigen 3.4。可选清单和汇总工具使用 Python 3.8+ 标准库，不需要 NumPy；核心库不依赖 Python、ROS、GPU、模型权重或语义标注。
