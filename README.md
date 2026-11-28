@@ -78,34 +78,97 @@ Animated GIF previews play directly in the GitHub README. The original MP4 files
 
 ## Build and run
 
-Requirements: C++17, PCL (`pcl_common`), Eigen3, and OpenMP.
+### Requirements
 
-On Ubuntu:
+- Ubuntu 22.04 or a compatible Linux environment
+- C++17 compiler (GCC recommended)
+- CMake 3.16+
+- Point Cloud Library (PCL Common)
+- Eigen3
+- OpenMP
+
+Install the dependencies on Ubuntu:
 
 ```bash
 sudo apt update
-sudo apt install build-essential pkg-config libpcl-dev libeigen3-dev
+
+sudo apt install -y \
+    build-essential \
+    cmake \
+    pkg-config \
+    libpcl-dev \
+    libeigen3-dev
 ```
 
-Compile the single source file:
+### Build
+
+Clone the repository:
 
 ```bash
-g++ -O3 -std=c++17 -fopenmp \
-    -I/usr/include/eigen3 \
-    $(pkg-config --cflags pcl_common) \
-    RACG-Ground.cpp \
-    -o RACG-Ground \
-    $(pkg-config --libs pcl_common)
+git clone https://github.com/maybehhhh/RACG-Ground.git
+cd RACG-Ground
+```
+
+Configure the project:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+```
+
+Compile:
+
+```bash
+cmake --build build --parallel 2
+```
+
+The executable will be generated at:
+
+```text
+build/RACG-Ground
+```
+
+### Run
+
+RACG-Ground provides a SemanticKITTI batch evaluation entry point.
+
+Set the OpenMP thread count:
+
+```bash
+export OMP_NUM_THREADS=4
 ```
 
 Run the evaluator:
 
 ```bash
-export OMP_NUM_THREADS=4
-./RACG-Ground /absolute/path/manifest.tsv /absolute/path/output/run 5 0
+./build/RACG-Ground \
+    /absolute/path/manifest.tsv \
+    /absolute/path/output/run \
+    5 \
+    0
 ```
 
-The manifest is a headerless, three-column TSV containing the sequence ID, absolute `.bin` scan path, and absolute `.label` path. Frames from each sequence must be contiguous and ordered by increasing frame ID.
+Command format:
+
+```text
+RACG-Ground MANIFEST.tsv OUT_PREFIX [WARMUP=5] [VIS_COUNT=0]
+```
+
+Parameters:
+
+| Parameter | Description | Default |
+|---|---|---|
+| MANIFEST.tsv | Input data manifest | Required |
+| OUT_PREFIX | Output file prefix | Required |
+| WARMUP | Warm-up iterations at the beginning of each sequence | 5 |
+| VIS_COUNT | Number of initial frames for optional prediction-mask export | 0 |
+
+### Manifest format
+
+The input manifest is a headerless TSV file with exactly three columns:
+
+```text
+sequence_id<TAB>absolute_scan_path<TAB>absolute_label_path
+```
 
 ## Citation
 
