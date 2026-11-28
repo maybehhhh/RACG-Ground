@@ -1,176 +1,425 @@
-# RACG-Ground: Ring-Adaptive Confidence Gating for LiDAR Ground Segmentation
+## 1. Overview
 
-**v0.1.0 · C++17 · MIT (source code)**
+RACG-Ground (Ring-Adaptive Confidence Gating for LiDAR Ground Segmentation) is a real-time, geometry-based ground segmentation method for 3D LiDAR point clouds.
 
-Geometry-based LiDAR ground segmentation with adaptive polar cells, confidence gating, and robust radial ground estimation. This package provides an instance-based C++ library, binary point-cloud tools, and evaluation utilities. The optional **local-plane refinement is enabled by default**; use `--baseline` to run the radial baseline alone.
+Ground segmentation is an important preprocessing step in autonomous driving, mobile robotics, localization, and environmental perception. Its objective is to distinguish ground points from non-ground points in raw LiDAR scans, providing reliable geometric information for subsequent object detection, mapping, and localization.
 
-[Paper](https://doi.org/10.1109/LRA.2026.3723329) · [简体中文](README.zh-CN.md) · [Visual results](#visual-results) · [Algorithm](docs/algorithm.md) · [API](docs/api.md) · [Evaluation](docs/evaluation.md) · [Media notice](MEDIA_NOTICE.md)
+In practical environments, LiDAR point clouds exhibit strong range-dependent sparsity. Point density decreases with increasing distance, while complex terrain, ground-height variations, and occlusions further complicate ground identification. Conventional fixed-grid approaches often struggle to accommodate both dense near-range and sparse far-range point distributions, leading to empty cells and unstable ground estimation.
 
-The baseline is derived from the author's C++ prototype. Local-plane refinement is an additional engineering enhancement. This release does **not** claim an exact reproduction of the paper or its published benchmark numbers.
+To address these challenges, RACG-Ground introduces adaptive polar grids, cell-level confidence gating, and robust radial ground-height estimation.
 
-## Visual results
+The proposed method relies entirely on geometric information. It does not require a deep learning model, training data, or pretrained weights, and operates directly on raw LiDAR point clouds.
 
-The figures below are representative frame-level visualizations. Each comparison shows the official ground-truth labels, RACG-Ground predictions, and classification errors. The displayed precision, recall, F1, FP, and FN values belong to the individual frame shown; they are **not** full-dataset averages. The complete-stream reference measurements are reported separately in [Reference measurements](#reference-measurements) and [the evaluation protocol](docs/evaluation.md).
+## 2. Paper Information
 
-### nuScenes
+**Title:**
+
+RACG-Ground: Ring-Adaptive Confidence Gating for LiDAR Ground Segmentation
+
+**Authors:**
+
+Yuqi Shi, Weiwei Lyu, Shuanggen Jin, Haocai Huang, Zhenyu Li, Jinling Wang
+
+**Journal:**
+
+IEEE Robotics and Automation Letters (RA-L)
+
+**Publication Details:**
+
+- Year: 2026
+- Volume: 11
+- Issue: 10
+- Pages: 11134–11141
+- DOI: [10.1109/LRA.2026.3723329](https://doi.org/10.1109/LRA.2026.3723329)
+
+### Abstract Overview
+
+This paper presents RACG-Ground, a fast and purely geometry-based approach to LiDAR ground segmentation, addressing the limitations of existing methods in complex environments, including over-segmentation, under-segmentation, and insufficient real-time performance.
+
+First, fixed-step radial cells are greedily aggregated into adaptive polar cells. This improves radial cell population uniformity and reduces empty cells caused by range-dependent point-cloud sparsity.
+
+A cell-level confidence gating mechanism is then developed by combining vertical dispersion, upward offset, and lateral height gradient. Frame-wise adaptive thresholds are introduced to accommodate changes in scene geometry and point-cloud distribution.
+
+Based on the adaptive grid, a robust radial ground filter estimates ground height along each angular sector while incorporating lateral consensus between neighbouring sectors. Finally, point-wise multi-criterion gating combines asymmetric vertical tolerance bands with reference-height consistency to determine ground labels.
+
+Extensive experiments are conducted on SemanticKITTI, nuScenes, SemanticTHAB, and real-world field data.
+
+On SemanticKITTI, RACG-Ground achieves an F1 score of **94.34% at an average processing rate of 187 Hz**, demonstrating its accuracy and real-time capability.
+
+## 3. Methodology
+
+The main components of RACG-Ground are described below.
+
+### 3.1 Adaptive Polar Grid Construction
+
+The LiDAR point cloud is first represented in polar coordinates, with the sensor as the origin. The angular dimension is divided into multiple sectors, while fixed-step radial bins are constructed along each sector.
+
+Due to the decreasing point density at longer ranges, fixed-width radial bins may contain insufficient points or become empty.
+
+To address this issue, an adaptive ring aggregation strategy progressively merges neighbouring radial bins into adaptive polar cells.
+
+Near-range regions retain finer radial resolution, while far-range regions use larger aggregated cells to maintain sufficient point support.
+
+This strategy provides a more consistent geometric representation across different sensing distances.
+
+### 3.2 Geometric Feature Extraction and Confidence Gating
+
+For each adaptive polar cell, RACG-Ground extracts several geometric features:
+
+- **Vertical Dispersion:** Measures the vertical distribution of points within a cell.
+- **Upward Offset:** Measures the deviation of upper points relative to the local low-point reference.
+- **Lateral Gradient:** Describes ground-height variation between neighbouring angular sectors.
+
+These features are combined to construct a cell-level confidence score.
+
+According to the estimated confidence, cells are assigned different classification modes and corresponding decision thresholds.
+
+This mechanism allows the segmentation process to adapt its classification criteria to local geometric conditions, improving robustness to terrain variations, obstacles, and sparse point distributions.
+
+### 3.3 Frame-wise Adaptive Parameter Adjustment
+
+The geometric characteristics of LiDAR scans vary across different environments. Fixed confidence weights and classification thresholds may therefore be insufficient for general scene variations.
+
+RACG-Ground estimates the current frame's vertical noise level and far-range sparsity, and combines these observations with historical environmental statistics through exponential moving averages.
+
+The confidence weights and classification thresholds are subsequently updated according to the estimated environmental state.
+
+This mechanism allows the segmentation process to adapt dynamically to changing scene conditions.
+
+### 3.4 Radial Ground-Height Estimation
+
+Within each angular sector, the algorithm estimates the radial ground-height profile using near-range ground seeds and low-point statistics from adaptive polar cells.
+
+Low-point observations provide radial constraints, while geometric consistency between neighbouring sectors provides lateral constraints.
+
+A forward estimation process followed by backward smoothing produces continuous ground-height references and local slope estimates.
+
+### 3.5 Point-wise Ground Classification
+
+After confidence estimation and ground-height modelling, each point is classified individually.
+
+High-confidence cells are processed using asymmetric vertical tolerance bands. For lower-confidence cells, the algorithm additionally considers local low points, neighbouring sectors, radial ground-height references, and geometric consistency.
+
+The final classification threshold is adjusted according to cell confidence and sensing distance.
+
+The output consists of ground and non-ground point clouds.
+
+## 4. Engineering Extension in the Released Implementation
+
+The C++ implementation in this repository includes an additional **local-plane fitting module** after the original RACG-Ground point-wise classification stage.
+
+This module is an engineering enhancement introduced after the paper publication. It is not part of the original method described in the RA-L paper.
+
+The implementation consists of the following steps:
+
+1. **Local Grid Construction:** A Cartesian grid is established in the XY plane. The lowest point in each occupied cell is selected as a local ground candidate.
+2. **Neighbourhood Sampling:** Low-point samples are collected from a 5 × 5 neighbourhood around each valid cell.
+3. **Plane Fitting:** A local plane is estimated using least squares:
+
+   \[
+   z=ax+by+c
+   \]
+
+4. **Residual-based Refinement:** Point-to-plane residuals are used to identify inliers and iteratively refine the fitted plane.
+5. **Classification Refinement:** The local plane residual is combined with the original radial ground-height estimate to correct the initial point labels.
+
+OpenMP parallelization is used for local plane fitting and point-level refinement.
+
+The purpose of this extension is to improve local geometric consistency and further refine ground segmentation in complex environments.
+
+**Difference between the paper method and the released engineering implementation:**
+
+| Component | RA-L Paper | Engineering Implementation |
+|---|---|---|
+| Adaptive polar grid | ✓ | ✓ |
+| Cell-level confidence gating | ✓ | ✓ |
+| Frame-wise adaptive parameters | ✓ | ✓ |
+| Radial ground-height estimation | ✓ | ✓ |
+| Point-wise multi-criterion classification | ✓ | ✓ |
+| Local-plane fitting refinement | — | ✓ |
+| Plane-residual-based label correction | — | ✓ |
+
+The reported paper results of 94.34% F1 and 187 Hz belong to the published method and should not be interpreted as independent benchmark results of the engineering-extended implementation.
+
+## 5. Experimental Results
+
+The paper evaluates RACG-Ground on several public datasets and real-world field data.
+
+| Dataset | LiDAR Configuration |
+|---|---|
+| SemanticKITTI | 64 beams |
+| nuScenes | 32 beams |
+| SemanticTHAB | 128 beams |
+| Real-world Field Tests | Actual sensor configurations |
+
+The reported SemanticKITTI results are:
+
+| Metric | Result |
+|---|---:|
+| F1 Score | 94.34% |
+| Average Processing Rate | 187 Hz |
+
+### Visualization Results
+
+The following figures present representative frame-level segmentation results.
+
+Each visualization contains three panels:
+
+- **Ground Truth:** Ground labels provided by the dataset.
+- **RACG-Ground Prediction:** Ground segmentation results produced by RACG-Ground.
+- **Classification Errors:** Spatial distribution of classification errors.
+
+The Precision, Recall, F1, FP, and FN values shown in each figure correspond to the individual displayed frame, rather than dataset-level averages.
+
+### 5.1 SemanticKITTI
 
 <p align="center">
-  <img src="assets/images/nuscenes_scene_0521_frame_000139.png" width="100%" alt="nuScenes scene-0521 frame 000139: ground truth, RACG-Ground prediction, and classification errors">
-  <br><sub>scene-0521 · frame 000139 · P 97.60% · R 99.71% · F1 98.65% · FP 435 · FN 51</sub>
+  <img src="assets/images/semantickitti_sequence_04_frame_000005.png" width="100%" alt="SemanticKITTI Sequence 04">
+  <br>
+  <b>Sequence 04 · Frame 000005</b>
+  <br>
+  P: 98.82% &nbsp; R: 98.31% &nbsp; F1: 98.56%
 </p>
 
 <p align="center">
-  <img src="assets/images/nuscenes_scene_0552_frame_000048.png" width="100%" alt="nuScenes scene-0552 frame 000048: ground truth, RACG-Ground prediction, and classification errors">
-  <br><sub>scene-0552 · frame 000048 · P 97.81% · R 99.17% · F1 98.49% · FP 385 · FN 144</sub>
+  <img src="assets/images/semantickitti_sequence_07_frame_000429.png" width="100%" alt="SemanticKITTI Sequence 07">
+  <br>
+  <b>Sequence 07 · Frame 000429</b>
+  <br>
+  P: 98.62% &nbsp; R: 98.32% &nbsp; F1: 98.47%
 </p>
 
 <p align="center">
-  <img src="assets/images/nuscenes_scene_0092_frame_000057.png" width="100%" alt="nuScenes scene-0092 frame 000057: ground truth, RACG-Ground prediction, and classification errors">
-  <br><sub>scene-0092 · frame 000057 · P 97.99% · R 99.68% · F1 98.83% · FP 340 · FN 53</sub>
+  <img src="assets/images/semantickitti_sequence_08_frame_004070.png" width="100%" alt="SemanticKITTI Sequence 08">
+  <br>
+  <b>Sequence 08 · Frame 004070</b>
+  <br>
+  P: 98.49% &nbsp; R: 99.75% &nbsp; F1: 99.12%
 </p>
 
-### SemanticKITTI
+### 5.2 nuScenes
 
 <p align="center">
-  <img src="assets/images/semantickitti_sequence_04_frame_000005.png" width="100%" alt="SemanticKITTI sequence 04 frame 000005: ground truth, RACG-Ground prediction, and classification errors">
-  <br><sub>sequence 04 · frame 000005 · P 98.82% · R 98.31% · F1 98.56% · FP 1,041 · FN 1,509</sub>
+  <img src="assets/images/nuscenes_scene_0521_frame_000139.png" width="100%" alt="nuScenes Scene 0521">
+  <br>
+  <b>Scene 0521 · Frame 000139</b>
+  <br>
+  P: 97.60% &nbsp; R: 99.71% &nbsp; F1: 98.65%
 </p>
 
 <p align="center">
-  <img src="assets/images/semantickitti_sequence_07_frame_000429.png" width="100%" alt="SemanticKITTI sequence 07 frame 000429: ground truth, RACG-Ground prediction, and classification errors">
-  <br><sub>sequence 07 · frame 000429 · P 98.62% · R 98.32% · F1 98.47% · FP 915 · FN 1,115</sub>
+  <img src="assets/images/nuscenes_scene_0552_frame_000048.png" width="100%" alt="nuScenes Scene 0552">
+  <br>
+  <b>Scene 0552 · Frame 000048</b>
+  <br>
+  P: 97.81% &nbsp; R: 99.17% &nbsp; F1: 98.49%
 </p>
 
 <p align="center">
-  <img src="assets/images/semantickitti_sequence_08_frame_004070.png" width="100%" alt="SemanticKITTI sequence 08 frame 004070: ground truth, RACG-Ground prediction, and classification errors">
-  <br><sub>sequence 08 · frame 004070 · P 98.49% · R 99.75% · F1 99.12% · FP 1,201 · FN 198</sub>
+  <img src="assets/images/nuscenes_scene_0092_frame_000057.png" width="100%" alt="nuScenes Scene 0092">
+  <br>
+  <b>Scene 0092 · Frame 000057</b>
+  <br>
+  P: 97.99% &nbsp; R: 99.68% &nbsp; F1: 98.83%
 </p>
 
-### Demo
+## 6. Video Demonstrations
 
-<p align="center">
-  <img src="assets/gifs/nuscenes_demo_preview.gif" width="100%" alt="Animated preview of RACG-Ground running on a nuScenes point-cloud sequence">
-  <br><sub>nuScenes demo preview · the GIF is a short preview generated from the MP4 below.</sub>
-</p>
+### 6.1 KITTI / SemanticKITTI
 
-[Open or download the full nuScenes demo video (MP4)](assets/videos/nuscenes_demo.mp4)
+Full demonstration video:
 
-<p align="center">
-  <img src="assets/gifs/kitti_demo_19_51s.gif" width="100%" alt="RACG-Ground running on SemanticKITTI sequence 07">
-  <br><sub>SemanticKITTI sequence 07 · 32-second excerpt from 00:19 to 00:51 of the supplied KITTI demo video.</sub>
-</p>
+[Open or download KITTI Demo](assets/videos/KITTI_demo.mp4)
 
-The KITTI GIF is an optimized README preview (640 × 360, 6 fps). The nuScenes video overlay metrics and throughput are runtime display values for the shown frames, not the complete-stream aggregate measurements in the benchmark table. Dataset and media attribution requirements are documented in [MEDIA_NOTICE.md](MEDIA_NOTICE.md).
+<!-- Insert the GitHub-generated KITTI video attachment URL here as a standalone line for inline playback. -->
 
-[Open or download the full KITTI demo video (MP4)](assets/videos/KITTI_demo.mp4)
+### 6.2 nuScenes
 
-## Build
+Full demonstration video:
 
-Requirements: a C++17 compiler, CMake 3.16 or later, PCL `common`, Eigen3, and OpenMP. Development was tested with g++ 13.3, PCL 1.14.0, and Eigen 3.4. The optional manifest/report tools use Python 3.8+ and its standard library. The segmentation library does not require Python, ROS, a GPU, model weights, or dataset annotations.
+[Open or download nuScenes Demo](assets/videos/nuscenes_demo.mp4)
 
-```bash
-cmake -S . -B build -DRACG_NATIVE_ARCH=ON
-cmake --build build -j4
-```
+<!-- Insert the GitHub-generated nuScenes video attachment URL here as a standalone line for inline playback. -->
 
-`RACG_NATIVE_ARCH=ON` enables instructions for the build machine; native binaries are not suitable for arbitrary other CPUs. The default is `OFF`. Link the provided CMake target so native instruction settings propagate to consumers and Eigen's alignment/ABI remains consistent; no manual alignment macros are needed. Do not enable fast-math when comparing floating-point boundary decisions.
+## 7. Source Code
 
-Run the data-independent API/state checks with `ctest --test-dir build --output-on-failure`.
+The released implementation is provided as a standalone C++ source file.
 
-## Segment one scan
-
-```bash
-./build/racg_run_bin \
-  --input data/semantic_kitti/sequences/08/velodyne/000000.bin \
-  --output outputs/000000.mask.bin \
-  --dataset semantic_kitti --threads 4
-```
-
-Input is little-endian float32 XYZI for SemanticKITTI-style files, or XYZI+ring with `--dataset nuscenes`. nuScenes's ring field is discarded; coordinates and intensities are unchanged. Output contains one uint8 per original input point, in the same order: **1 = ground, 0 = non-ground**. Existing output files are refused. Add `--baseline` to disable local-plane refinement.
-
-## Evaluate a sequence
-
-Generate a complete-sequence manifest from your own dataset files:
-
-```bash
-python3 tools/make_kitti_manifest.py \
-  --root data/semantic_kitti --sequences 08 \
-  --output manifests/sequence08.tsv --relative
-```
-
-The evaluator accepts a tab-separated manifest with **four columns**; generated manifests have no header:
+Main source file:
 
 ```text
-08	000000	../data/semantic_kitti/sequences/08/velodyne/000000.bin	../data/semantic_kitti/sequences/08/labels/000000.label
-08	000001	../data/semantic_kitti/sequences/08/velodyne/000001.bin	../data/semantic_kitti/sequences/08/labels/000001.label
+RACG-Ground.cpp
 ```
 
-Separate columns with actual tab characters. Paths may be absolute or relative to the manifest's directory. Use `-` for an unlabeled scan. Group each sequence contiguously and keep frame IDs in chronological, increasing order; fixed-width numeric IDs work well.
+The source file contains:
+
+- Raw point-cloud preprocessing and indexing.
+- Fixed-width radial bin statistics.
+- Adaptive polar cell construction.
+- Geometric feature extraction and confidence estimation.
+- Frame-wise adaptive parameter adjustment.
+- Radial ground-height estimation.
+- Point-wise ground classification.
+- Local-plane fitting and classification refinement.
+- SemanticKITTI offline evaluation.
+
+The current standalone evaluation entry point reads SemanticKITTI-style point-cloud and label files. The nuScenes figures and video are provided as visual demonstrations; they do not imply that the current single-file evaluator includes a nuScenes data loader.
+
+## 8. Dependencies
+
+- C++17
+- Point Cloud Library (PCL)
+- Eigen3
+- OpenMP
+- GCC / G++
+
+On Ubuntu, install the required dependencies:
 
 ```bash
-./build/racg_evaluate \
-  --dataset semantic_kitti --manifest manifests/sequence08.tsv \
-  --output-prefix outputs/sequence08 --threads 4
+sudo apt update
+
+sudo apt install build-essential pkg-config libpcl-dev libeigen3-dev
 ```
 
-For nuScenes, pass `--dataset nuscenes` and raw lidarseg uint8 labels. Include unlabeled sweeps in chronological order when evaluating continuous temporal state; they update the segmenter but are not scored. Keyframe-only and continuous evaluation have different EMA histories. The evaluator resets state at every new sequence. See [evaluation protocols](docs/evaluation.md) before comparing metrics.
+## 9. Compilation and Execution
+
+Compile the source file from the repository directory:
 
 ```bash
-python3 tools/make_nuscenes_manifest.py \
-  --root data/nuscenes --version v1.0-trainval \
-  --scenes scene-0003 scene-0012 --continuous --relative \
-  --output manifests/nuscenes_two_scenes.tsv
-./build/racg_evaluate \
-  --dataset nuscenes --manifest manifests/nuscenes_two_scenes.tsv \
-  --output-prefix outputs/nuscenes_two_scenes --threads 4
+g++ -O3 -std=c++17 -fopenmp \
+    -I/usr/include/eigen3 \
+    $(pkg-config --cflags pcl_common) \
+    RACG-Ground.cpp \
+    -o RACG-Ground \
+    $(pkg-config --libs pcl_common)
 ```
 
-Explicit `--scenes` selection uses only the Python standard library. The optional `--split val` selection requires an installed `nuscenes-devkit`. Neither tool downloads data. See [tools and file formats](docs/tools.md) for output schemas and full-split setup.
-
-Summarize a completed run without rerunning inference:
+Set the number of OpenMP threads:
 
 ```bash
-python3 tools/summarize.py --dataset semantic_kitti --prefix outputs/sequence08
+export OMP_NUM_THREADS=4
 ```
 
-## Use the library
+### 9.1 Input Data Format
 
-Include `<racg_ground/racg_ground.hpp>` and link `racg_ground::racg_ground`. Keep a `racg_ground::Segmenter` instance alive for each independent input stream; call `reset()` at a new sequence. `process(cloud)` returns ground and non-ground clouds, a full original-order ground mask, and separate core/API timings.
+The current offline evaluation entry point uses the SemanticKITTI data format.
 
-The two output clouds normally contain points **inside the algorithm's preprocessing window**. The inherited empty-window case returns all input in `non_ground`, empty `ground`, and an all-zero mask. The mask always covers **all input points**, with excluded points set to zero. Do not crop GT to the two output clouds when computing an all-point score.
+Each frame consists of:
 
-Each instance owns its parameters and temporal state. Distinct streams should use distinct instances; calls on the same instance must be sequential. The application controls OpenMP thread resources. See [the API guide](docs/api.md) for a C++ example and default parameters.
+- `.bin`: Raw LiDAR point cloud.
+- `.label`: Corresponding semantic labels.
 
-## Reference measurements
+The point-cloud file stores little-endian float32 values, with four values per point:
 
-The following are measurements of the **frozen enhanced research prototype before this library/API refactor**, on an **Intel Core Ultra 7 270K Plus with 4 OpenMP threads**. They are not new timings of v0.1.0. Re-run the refactored release to measure its performance.
+```text
+x, y, z, intensity
+```
 
-| Complete stream | Scored frames | Mean precision % | Mean recall % | Mean F1 % | Full segmentation mean ms |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| SemanticKITTI 01/04/07/08 | 6544 | 93.0769 | 95.7268 | 94.2946 | 6.2675 |
-| nuScenes validation: 150 scenes, 58,501 scans | 6019 | 94.0948 | 95.7920 | 94.8343 | 1.8000 |
+The label file stores one uint32 value per point. The program uses the lower 16 bits as the semantic class ID.
 
-Precision, recall, and F1 are averaged equally over annotated frames. The complete-call timer includes **all geometry, refinement, and output-cloud construction**; it excludes I/O, GT loading/scoring, index mapping, hashes, and CSV writing. nuScenes timing covers all 58,501 scans. The tested streams contain 783,090,066 SemanticKITTI points and 2,031,236,224 nuScenes points; only 208,978,400 nuScenes points belong to labeled frames.
+The ground classes defined in the current source are:
 
-These results do not guarantee precision, recall, or deadlines on other streams. The complete-stream recall aggregates were below 96%. Some SemanticKITTI every-fifth-frame samples had been used during development; nuScenes was a frozen cross-dataset evaluation. Full protocols, P95/max latency, limitations, and sanitized aggregate data are in [docs/evaluation.md](docs/evaluation.md).
+```text
+40, 44, 48, 49, 60, 72
+```
 
-The refactored library has separate release checks: native-build API/state tests passed; 176 SemanticKITTI masks and 384 continuous nuScenes masks matched the frozen prototype by per-frame SHA; the radial baseline matched 704 confusion rows across four shared protocols. These are bounded functional regression checks, not a new full-dataset latency measurement. The [release validation record](docs/release_validation.json) records their scope.
+### 9.2 Manifest Format
 
-## Citation and license
+The evaluator reads the input sequence from a TSV manifest.
 
-If you use this work, cite:
+The manifest has no header and contains exactly three columns:
+
+```text
+sequence_id    absolute_scan_path    absolute_label_path
+```
+
+Example:
+
+```text
+08    /data/sequences/08/velodyne/000000.bin    /data/sequences/08/labels/000000.label
+08    /data/sequences/08/velodyne/000001.bin    /data/sequences/08/labels/000001.label
+08    /data/sequences/08/velodyne/000002.bin    /data/sequences/08/labels/000002.label
+```
+
+Actual tab characters must separate the columns.
+
+Requirements:
+
+- Scan and label paths must be absolute paths.
+- Scan and label frame IDs must match.
+- Frames belonging to the same sequence must be contiguous.
+- Frame IDs within each sequence must be strictly increasing.
+
+### 9.3 Running the Evaluator
+
+```bash
+./RACG-Ground \
+    /absolute/path/manifest.tsv \
+    /absolute/path/output/run \
+    5 \
+    0
+```
+
+Command format:
+
+```text
+RACG-Ground MANIFEST.tsv OUT_PREFIX [WARMUP=5] [VIS_COUNT=0]
+```
+
+Parameter descriptions:
+
+| Parameter | Description | Default |
+|---|---|---|
+| MANIFEST.tsv | Input data manifest | Required |
+| OUT_PREFIX | Output file prefix | Required |
+| WARMUP | Number of warm-up iterations at the beginning of each sequence | 5 |
+| VIS_COUNT | Prediction-mask export control parameter | 0 |
+
+### 9.4 Evaluation Outputs
+
+For an output prefix such as:
+
+```text
+output/run
+```
+
+The program generates:
+
+| File | Description |
+|---|---|
+| run_frames.csv | Per-frame processing time and point statistics |
+| run_confusion.csv | Confusion matrix statistics under different evaluation protocols |
+| run_class_counts.csv | Prediction statistics for each semantic class |
+| run_vis_manifest.tsv | Manifest for exported visualization predictions |
+| run_vis/ | Optional point-wise prediction masks |
+
+Visualization prediction files are generated only when `VIS_COUNT` is non-zero.
+
+---
+
+## 10. Citation
+
+If you find RACG-Ground useful in your research, please cite our paper:
 
 ```bibtex
 @article{shi2026racg,
-  author = {Shi, Yuqi and Lyu, Weiwei and Jin, Shuanggen and Huang, Haocai and Li, Zhenyu and Wang, Jinling},
-  title = {{RACG-Ground: Ring-Adaptive Confidence Gating for LiDAR Ground Segmentation}},
+  author  = {Shi, Yuqi and Lyu, Weiwei and Jin, Shuanggen
+             and Huang, Haocai and Li, Zhenyu and Wang, Jinling},
+  title   = {RACG-Ground: Ring-Adaptive Confidence Gating
+             for LiDAR Ground Segmentation},
   journal = {IEEE Robotics and Automation Letters},
-  year = {2026},
-  volume = {11},
-  number = {10},
-  pages = {11134--11141},
-  doi = {10.1109/LRA.2026.3723329}
+  volume  = {11},
+  number  = {10},
+  pages   = {11134--11141},
+  year    = {2026},
+  doi     = {10.1109/LRA.2026.3723329}
 }
 ```
 
-[CITATION.cff](CITATION.cff) provides machine-readable metadata. The source code and text documentation are [MIT licensed](LICENSE), copyright 2026 Yuqi Shi. Visualization media has separate attribution and reuse conditions; see [MEDIA_NOTICE.md](MEDIA_NOTICE.md). Dependencies, datasets, and the paper retain their own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No raw dataset files, publication PDF, compiled binaries, or access credentials are included.
+**Paper DOI:** https://doi.org/10.1109/LRA.2026.3723329
+
+## 11. License and Dataset Acknowledgements
+
+The source code is distributed under the license specified in the repository's `LICENSE` file.
+
+SemanticKITTI, nuScenes, SemanticTHAB, and all associated demonstration data remain subject to their respective dataset licenses and usage conditions.
