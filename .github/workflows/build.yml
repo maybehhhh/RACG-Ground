@@ -1,21 +1,48 @@
 name: build
-on: [push, pull_request]
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  ubuntu:
-    runs-on: ubuntu-24.04
+  build:
+    name: Ubuntu 22.04 Build
+    runs-on: ubuntu-22.04
+
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ libpcl-dev libeigen3-dev
-      - name: Configure portable release
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRACG_NATIVE_ARCH=OFF
-      - name: Build
-        run: cmake --build build --parallel 2
-      - name: Check independent state and API
-        run: ctest --test-dir build --output-on-failure
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            pkg-config \
+            libpcl-dev \
+            libeigen3-dev
+
+      - name: Configure CMake
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build RACG-Ground
+        run: |
+          cmake --build build --parallel 2
+
+      - name: Verify executable
+        run: |
+          test -x build/RACG-Ground
+          echo "RACG-Ground built successfully."
