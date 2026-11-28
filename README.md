@@ -1,3 +1,5 @@
+# RACG-Ground: Ring-Adaptive Confidence Gating for LiDAR Ground Segmentation
+
 ## 1. Overview
 
 RACG-Ground (Ring-Adaptive Confidence Gating for LiDAR Ground Segmentation) is a real-time, geometry-based ground segmentation method for 3D LiDAR point clouds.
