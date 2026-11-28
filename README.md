@@ -62,6 +62,8 @@ The figures below are representative frame-level visualizations. Each comparison
 
 The KITTI GIF is an optimized README preview (640 × 360, 6 fps). The nuScenes video overlay metrics and throughput are runtime display values for the shown frames, not the complete-stream aggregate measurements in the benchmark table. Dataset and media attribution requirements are documented in [MEDIA_NOTICE.md](MEDIA_NOTICE.md).
 
+[Open or download the full KITTI demo video (MP4)](assets/videos/KITTI_demo.mp4)
+
 ## Build
 
 Requirements: a C++17 compiler, CMake 3.16 or later, PCL `common`, Eigen3, and OpenMP. Development was tested with g++ 13.3, PCL 1.14.0, and Eigen 3.4. The optional manifest/report tools use Python 3.8+ and its standard library. The segmentation library does not require Python, ROS, a GPU, model weights, or dataset annotations.
