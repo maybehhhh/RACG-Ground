@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+message: >-
+  If you use RACG-Ground, please cite the paper below. This software release
+  also includes an optional local-plane refinement beyond the published method.
+type: software
+title: RACG-Ground
+version: 0.1.0
+date-released: "2026-11-27"
+license: MIT
+authors:
+  - family-names: Shi
+    given-names: Yuqi
+preferred-citation:
+  type: article
+  title: "RACG-Ground: Ring-Adaptive Confidence Gating for LiDAR Ground Segmentation"
+  authors:
+    - family-names: Shi
+      given-names: Yuqi
+    - family-names: Lyu
+      given-names: Weiwei
+    - family-names: Jin
+      given-names: Shuanggen
+    - family-names: Huang
+      given-names: Haocai
+    - family-names: Li
+      given-names: Zhenyu
+    - family-names: Wang
+      given-names: Jinling
+  journal: IEEE Robotics and Automation Letters
+  year: 2026
+  volume: 11
+  issue: 10
+  start: 11134
+  end: 11141
+  doi: 10.1109/LRA.2026.3723329
+  url: https://doi.org/10.1109/LRA.2026.3723329
