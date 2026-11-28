@@ -1,4 +1,4 @@
-# RACG-Ground
+# RACG-Ground: Ring-Adaptive Confidence Gating for LiDAR Ground Segmentation
 
 **v0.1.0 · C++17 · MIT（源代码许可）**
 
