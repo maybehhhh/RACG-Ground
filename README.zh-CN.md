@@ -83,34 +83,97 @@ GIF 会在浏览页面时自动播放；原始 MP4 保留在 `assets/videos/` �
 
 ## 编译与运行
 
-依赖环境：C++17、PCL（`pcl_common`）、Eigen3 和 OpenMP。
+### 环境依赖
+
+- Ubuntu 22.04 或兼容的 Linux 环境
+- C++17 编译器（推荐 GCC）
+- CMake 3.16+
+- Point Cloud Library（PCL Common）
+- Eigen3
+- OpenMP
 
 Ubuntu 下安装依赖：
 
 ```bash
 sudo apt update
-sudo apt install build-essential pkg-config libpcl-dev libeigen3-dev
+
+sudo apt install -y \
+    build-essential \
+    cmake \
+    pkg-config \
+    libpcl-dev \
+    libeigen3-dev
 ```
 
-编译单文件源码：
+### 编译
+
+克隆仓库：
 
 ```bash
-g++ -O3 -std=c++17 -fopenmp \
-    -I/usr/include/eigen3 \
-    $(pkg-config --cflags pcl_common) \
-    RACG-Ground.cpp \
-    -o RACG-Ground \
-    $(pkg-config --libs pcl_common)
+git clone https://github.com/maybehhhh/RACG-Ground.git
+cd RACG-Ground
+```
+
+配置项目：
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+```
+
+编译：
+
+```bash
+cmake --build build --parallel 2
+```
+
+编译成功后，可执行文件位于：
+
+```text
+build/RACG-Ground
+```
+
+### 运行
+
+当前程序提供 SemanticKITTI 格式数据的批量评测入口。
+
+首先设置 OpenMP 线程数：
+
+```bash
+export OMP_NUM_THREADS=4
 ```
 
 运行评测程序：
 
 ```bash
-export OMP_NUM_THREADS=4
-./RACG-Ground /absolute/path/manifest.tsv /absolute/path/output/run 5 0
+./build/RACG-Ground \
+    /absolute/path/manifest.tsv \
+    /absolute/path/output/run \
+    5 \
+    0
 ```
 
-数据清单为无表头的三列 TSV，依次为序列编号、点云 `.bin` 文件绝对路径和标签 `.label` 文件绝对路径。同一序列的帧需要连续排列，并按帧编号递增。
+命令格式：
+
+```text
+RACG-Ground MANIFEST.tsv OUT_PREFIX [WARMUP=5] [VIS_COUNT=0]
+```
+
+参数说明：
+
+| 参数 | 说明 | 默认值 |
+|---|---|---|
+| MANIFEST.tsv | 输入数据清单 | 必填 |
+| OUT_PREFIX | 输出文件前缀 | 必填 |
+| WARMUP | 每个序列开始时的预热次数 | 5 |
+| VIS_COUNT | 可视化预测掩码导出的帧数控制参数 | 0 |
+
+### 数据清单格式
+
+输入数据清单为无表头的 TSV 文件，必须恰好包含三列：
+
+```text
+sequence_id<TAB>absolute_scan_path<TAB>absolute_label_path
+```
 
 ## 论文引用
 
